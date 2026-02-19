@@ -1,0 +1,353 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleName {
+  ADMIN
+  CREATIVE_DIRECTOR
+  ARTIST_DESIGNER
+  ANIMATOR_3D_ARTIST
+  MARKETING
+  VIEWER_REVIEWER
+}
+
+enum GenerationMode {
+  CANON
+  EXPLORATION
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+enum AssetStatus {
+  EXPLORATION
+  WORK_IN_PROGRESS
+  APPROVED
+  FINAL
+  MARKETING_READY
+}
+
+model User {
+  id                  String                   @id @default(cuid())
+  email               String                   @unique
+  name                String
+  passwordHash        String
+  roleId              String
+  role                Role                     @relation(fields: [roleId], references: [id])
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
+  projectMemberships  ProjectMembership[]
+  overrides           UserPermissionOverride[]
+  notifications       Notification[]
+  reviewComments      ReviewComment[]
+  approvalTasks       ApprovalTask[]           @relation("AssigneeTasks")
+  createdProjects     Project[]                @relation("ProjectCreator")
+}
+
+model Role {
+  id          String       @id @default(cuid())
+  name        RoleName     @unique
+  users       User[]
+  permissions Permission[]
+}
+
+model Permission {
+  id        String   @id @default(cuid())
+  key       String
+  roleId    String
+  role      Role     @relation(fields: [roleId], references: [id])
+}
+
+model UserPermissionOverride {
+  id           String   @id @default(cuid())
+  userId        String
+  permissionKey String
+  allowed       Boolean
+  user          User     @relation(fields: [userId], references: [id])
+}
+
+model Project {
+  id              String              @id @default(cuid())
+  name            String
+  description     String?
+  createdById     String
+  createdBy       User                @relation("ProjectCreator", fields: [createdById], references: [id])
+  createdAt       DateTime            @default(now())
+  memberships     ProjectMembership[]
+  characters      Character[]
+  assets          Asset[]
+  generationJobs  GenerationJob[]
+}
+
+model ProjectMembership {
+  id        String   @id @default(cuid())
+  projectId String
+  userId    String
+  project   Project  @relation(fields: [projectId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
+}
+
+model Character {
+  id            String            @id @default(cuid())
+  name          String
+  projectId     String
+  project       Project           @relation(fields: [projectId], references: [id])
+  versions      CharacterVersion[]
+  accessRules   CharacterAccess[]
+  assets        Asset[]
+}
+
+model CharacterVersion {
+  id            String      @id @default(cuid())
+  characterId   String
+  version       Int
+  notes         String?
+  outfitRules   String?
+  proportionKey String?
+  character     Character   @relation(fields: [characterId], references: [id])
+}
+
+model CharacterAccess {
+  id          String   @id @default(cuid())
+  characterId String
+  roleId      String?
+  userId      String?
+  character   Character @relation(fields: [characterId], references: [id])
+}
+
+model Dataset {
+  id        String        @id @default(cuid())
+  name      String
+  projectId String?
+  items     DatasetItem[]
+}
+
+model DatasetItem {
+  id          String           @id @default(cuid())
+  datasetId   String
+  fileKey     String
+  metadata    Json?
+  dataset     Dataset          @relation(fields: [datasetId], references: [id])
+  tags        DatasetItemTag[]
+}
+
+model Tag {
+  id          String           @id @default(cuid())
+  key         String
+  value       String
+  datasetTags DatasetItemTag[]
+}
+
+model DatasetItemTag {
+  id           String      @id @default(cuid())
+  datasetItemId String
+  tagId        String
+  datasetItem  DatasetItem @relation(fields: [datasetItemId], references: [id])
+  tag          Tag         @relation(fields: [tagId], references: [id])
+}
+
+model TrainingJob {
+  id          String    @id @default(cuid())
+  status      JobStatus @default(QUEUED)
+  type        String
+  datasetId   String
+  modelName   String
+  createdById String
+  artifactId  String?
+  createdAt   DateTime  @default(now())
+}
+
+model ModelProvider {
+  id       String   @id @default(cuid())
+  name     String   @unique
+  versions ModelVersion[]
+}
+
+model ModelArtifact {
+  id          String       @id @default(cuid())
+  storageKey  String
+  createdAt   DateTime     @default(now())
+  versions    ModelVersion[]
+}
+
+model ModelVersion {
+  id            String       @id @default(cuid())
+  name          String
+  version       String
+  providerId    String
+  artifactId    String?
+  retired       Boolean      @default(false)
+  provider      ModelProvider @relation(fields: [providerId], references: [id])
+  artifact      ModelArtifact? @relation(fields: [artifactId], references: [id])
+  accesses      ModelAccess[]
+}
+
+model ModelAccess {
+  id            String      @id @default(cuid())
+  modelVersionId String
+  roleId        String?
+  projectId     String?
+  modelVersion  ModelVersion @relation(fields: [modelVersionId], references: [id])
+}
+
+model Preset {
+  id         String          @id @default(cuid())
+  name       String
+  createdById String
+  versions   PresetVersion[]
+}
+
+model PresetVersion {
+  id          String   @id @default(cuid())
+  presetId    String
+  version     Int
+  config      Json
+  createdAt   DateTime @default(now())
+  preset      Preset   @relation(fields: [presetId], references: [id])
+}
+
+model Asset {
+  id           String         @id @default(cuid())
+  projectId    String
+  characterId  String?
+  title        String
+  status       AssetStatus    @default(EXPLORATION)
+  isCanon      Boolean        @default(false)
+  locked       Boolean        @default(false)
+  createdById  String
+  createdAt    DateTime       @default(now())
+  project      Project        @relation(fields: [projectId], references: [id])
+  character    Character?     @relation(fields: [characterId], references: [id])
+  versions     AssetVersion[]
+  tags         AssetTag[]
+  approvals    ApprovalTask[]
+}
+
+model AssetVersion {
+  id                String         @id @default(cuid())
+  assetId           String
+  version           Int
+  storageKey        String
+  previewKey        String?
+  mode              GenerationMode
+  provider          String
+  modelName         String
+  modelVersion      String
+  presetUsed        String?
+  parameters        Json
+  seed              Int
+  prompt            String
+  negativePrompt    String?
+  watermarkApplied  Boolean        @default(false)
+  createdAt         DateTime       @default(now())
+  asset             Asset          @relation(fields: [assetId], references: [id])
+}
+
+model AssetTag {
+  id      String @id @default(cuid())
+  assetId String
+  key     String
+  value   String
+  asset   Asset  @relation(fields: [assetId], references: [id])
+}
+
+model ApprovalTask {
+  id            String    @id @default(cuid())
+  assetId       String
+  assigneeId    String
+  status        String    @default("pending")
+  reason        String?
+  createdAt     DateTime  @default(now())
+  asset         Asset     @relation(fields: [assetId], references: [id])
+  assignee      User      @relation("AssigneeTasks", fields: [assigneeId], references: [id])
+  comments      ReviewComment[]
+}
+
+model ReviewComment {
+  id             String     @id @default(cuid())
+  approvalTaskId String
+  userId         String
+  message        String
+  createdAt      DateTime   @default(now())
+  task           ApprovalTask @relation(fields: [approvalTaskId], references: [id])
+  user           User       @relation(fields: [userId], references: [id])
+}
+
+model ReviewAnnotation {
+  id             String   @id @default(cuid())
+  approvalTaskId String
+  frame          Int?
+  x              Float
+  y              Float
+  w              Float
+  h              Float
+  note           String
+}
+
+model GenerationJob {
+  id             String          @id @default(cuid())
+  projectId      String
+  characterId    String?
+  userId         String
+  status         JobStatus       @default(QUEUED)
+  type           String
+  mode           GenerationMode
+  provider       String
+  modelName      String
+  modelVersion   String
+  presetId       String?
+  payload        Json
+  priority       Int
+  outputAssetId  String?
+  createdAt      DateTime        @default(now())
+  project        Project         @relation(fields: [projectId], references: [id])
+}
+
+model VideoJob {
+  id             String    @id @default(cuid())
+  generationJobId String
+  durationSec    Int
+  timelineMode   Boolean   @default(false)
+}
+
+model UpscaleJob {
+  id             String    @id @default(cuid())
+  generationJobId String
+  scale          Int
+}
+
+model BatchJob {
+  id             String    @id @default(cuid())
+  generationJobId String
+  count          Int
+}
+
+model ActivityEvent {
+  id          String   @id @default(cuid())
+  type        String
+  message     String
+  userId      String?
+  projectId   String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+}
+
+model Notification {
+  id          String   @id @default(cuid())
+  userId      String
+  title       String
+  body        String
+  type        String
+  read        Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id])
+}
