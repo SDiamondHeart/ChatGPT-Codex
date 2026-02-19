@@ -1,0 +1,13 @@
+{
+  "name": "comic-republic-ai-creative-studio",
+  "private": true,
+  "workspaces": ["backend", "frontend", "worker"],
+  "scripts": {
+    "install:all": "npm install --workspaces",
+    "db:migrate": "npm --workspace backend run prisma:migrate",
+    "backend": "npm --workspace backend run dev",
+    "worker": "npm --workspace worker run dev",
+    "frontend": "npm --workspace frontend run dev",
+    "build": "npm run -ws build"
+  }
+}
